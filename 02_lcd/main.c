@@ -1,5 +1,5 @@
-/* Sensor 5203 educational controller, ATmega328P, 8 MHz, one DS18B20 + LM016L.
- * AVR-GCC: avr-gcc -mmcu=atmega328p -DF_CPU=8000000UL -Os -Wall
+/* Учебный контроллер датчика 5203: ATmega328P, 8 МГц, один DS18B20 и дисплей LM016L.
+ * Сборка: avr-gcc -mmcu=atmega328p -DF_CPU=8000000UL -Os -Wall
  * -Wextra -Werror -std=gnu11 main.c -o sensor5203.elf
  */
 #include <avr/io.h>
@@ -15,13 +15,13 @@
 #define LED_OK PD6
 #define LCD_RS PC0
 #define LCD_E PC1
-#define LCD_DATA_MASK 0x3C /* D4..D7 -> PC2..PC5 */
+#define LCD_DATA_MASK 0x3C /* Линии дисплея D4–D7 подключены к выводам PC2–PC5. */
 
 typedef enum { GOOD, NO_SENSOR, BUS_LOW, TIMEOUT, BAD_CRC, BAD_DATA } Status;
 
 static void delay_ms(uint16_t n) { while (n--) _delay_ms(1); }
 
-/* HD44780/LM016L 4-bit interface; RW is permanently connected to GND. */
+/* Обмен с дисплеем идёт по четырём линиям данных. Вывод RW соединён с землёй. */
 static void lcd_nibble(uint8_t value) {
     PORTC = (PORTC & (uint8_t)~LCD_DATA_MASK) | ((value & 0x0F) << 2);
     _delay_us(1);
@@ -41,7 +41,7 @@ static void lcd_send(uint8_t value, uint8_t is_data) {
 static void lcd_line(uint8_t row, const char *text) {
     lcd_send(row ? 0xC0 : 0x80, 0);
     for (uint8_t col = 0; col < 16; ++col) {
-        /* Pad every row so shorter values do not leave old characters. */
+        /* Дополняем строку пробелами, чтобы стереть остаток предыдущей надписи. */
         lcd_send(*text ? (uint8_t)*text++ : ' ', 1);
     }
 }
@@ -53,11 +53,11 @@ static void lcd_init(void) {
     lcd_nibble(3); _delay_us(150);
     lcd_nibble(3); _delay_us(150);
     lcd_nibble(2); _delay_us(150);
-    lcd_send(0x28, 0); /* 4-bit, two lines, 5x8 characters. */
-    lcd_send(0x08, 0); /* Display off while initializing. */
-    lcd_send(0x01, 0); /* Clear display. */
-    lcd_send(0x06, 0); /* Increment address, no shift. */
-    lcd_send(0x0C, 0); /* Display on, cursor and blink off. */
+    lcd_send(0x28, 0); /* Включаем 4-битный режим: две строки, символы размером 5×8 точек. */
+    lcd_send(0x08, 0); /* На время настройки выключаем экран. */
+    lcd_send(0x01, 0); /* Очищаем экран. */
+    lcd_send(0x06, 0); /* После записи символа переходим к следующей позиции. Содержимое экрана не сдвигается. */
+    lcd_send(0x0C, 0); /* Включаем экран. Курсор скрыт, мигание отключено. */
     lcd_line(0, "5203 + DS18B20");
     lcd_line(1, "STARTING...");
 }
@@ -87,7 +87,7 @@ static void uart_uint(uint32_t n) {
     do { digits[i++] = (char)('0' + n % 10); n /= 10; } while (n);
     while (i) uart_char(digits[--i]);
 }
-/* Open drain: the MCU only drives LOW; R1 pulls the line HIGH. */
+/* Контроллер может только притянуть линию к земле. Когда он её отпускает, резистор R1 подтягивает её к питанию. */
 static void dq_low(void) { DDRD |= _BV(DQ); }
 static void dq_release(void) { DDRD &= (uint8_t)~_BV(DQ); }
 static uint8_t dq_high(void) { return (PIND & _BV(DQ)) != 0; }
@@ -129,12 +129,12 @@ static uint8_t ow_read(void) {
 static Status measure(int16_t *raw) {
     Status s = ow_reset();
     if (s != GOOD) return s;
-    ow_write(0xCC); /* Skip ROM: exactly ONE sensor on the bus. */
-    ow_write(0x4E); /* Volatile scratchpad configuration, no EEPROM write. */
-    ow_write(75); ow_write(70); ow_write(0x7F); /* TH, TL, 12-bit. */
+    ow_write(0xCC); /* На шине один датчик, поэтому пропускаем выбор по адресу. */
+    ow_write(0x4E); /* Записываем настройки во временную память датчика. После отключения питания они сбросятся. */
+    ow_write(75); ow_write(70); ow_write(0x7F); /* Задаём верхний и нижний пороги температуры и разрешение 12 бит. */
     s = ow_reset();
     if (s != GOOD) return s;
-    ow_write(0xCC); ow_write(0x44); /* Convert T, externally powered sensor. */
+    ow_write(0xCC); ow_write(0x44); /* Запускаем измерение температуры. Датчик получает питание через вывод VDD. */
     uint16_t elapsed;
     for (elapsed = 0; elapsed < 800; ++elapsed) {
         delay_ms(1);
@@ -168,13 +168,13 @@ int main(void) {
     cli();
     MCUSR = 0;
     wdt_disable();
-    CLKPR = _BV(CLKPCE); CLKPR = 0; /* No clock division. Base clock: 8 MHz. */
+    CLKPR = _BV(CLKPCE); CLKPR = 0; /* Отключаем деление частоты. Контроллер работает на 8 МГц. */
     PORTD = 0;
     DDRD = _BV(LED_OK) | _BV(LED_ERROR);
     UCSR0A = 0;
-    UBRR0H = 0; UBRR0L = 51; /* 8 MHz / (16 * 9600) - 1 */
+    UBRR0H = 0; UBRR0L = 51; /* Делитель для 9600 бод: 8 000 000 / (16 × 9600) − 1. */
     UCSR0B = _BV(TXEN0);
-    UCSR0C = _BV(UCSZ01) | _BV(UCSZ00); /* 8 data, no parity, 1 stop. */
+    UCSR0C = _BV(UCSZ01) | _BV(UCSZ00); /* 8 бит данных, без проверки чётности, 1 стоповый бит. */
     delay_ms(100);
     lcd_init();
     uart_text("5203 LCD ready | 8MHz | 9600 8N1\r\n");
