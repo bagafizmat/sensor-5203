@@ -1,5 +1,5 @@
-/* Sensor 5203 educational controller, ATmega328P, 8 MHz, one DS18B20.
- * AVR-GCC: avr-gcc -mmcu=atmega328p -DF_CPU=8000000UL -Os -Wall
+/* Учебный контроллер датчика 5203: ATmega328P, 8 МГц, один DS18B20.
+ * Сборка: avr-gcc -mmcu=atmega328p -DF_CPU=8000000UL -Os -Wall
  * -Wextra -Werror -std=gnu11 main.c -o sensor5203.elf
  */
 #include <avr/io.h>
@@ -26,7 +26,7 @@ static void uart_uint(uint32_t n) {
     do { digits[i++] = (char)('0' + n % 10); n /= 10; } while (n);
     while (i) uart_char(digits[--i]);
 }
-/* Open drain: the MCU only drives LOW; R1 pulls the line HIGH. */
+/* Контроллер может только притянуть линию к земле. Когда он её отпускает, резистор R1 подтягивает её к питанию. */
 static void dq_low(void) { DDRD |= _BV(DQ); }
 static void dq_release(void) { DDRD &= (uint8_t)~_BV(DQ); }
 static uint8_t dq_high(void) { return (PIND & _BV(DQ)) != 0; }
@@ -68,12 +68,12 @@ static uint8_t ow_read(void) {
 static Status measure(int16_t *raw) {
     Status s = ow_reset();
     if (s != GOOD) return s;
-    ow_write(0xCC); /* Skip ROM: exactly ONE sensor on the bus. */
-    ow_write(0x4E); /* Volatile scratchpad configuration, no EEPROM write. */
-    ow_write(75); ow_write(70); ow_write(0x7F); /* TH, TL, 12-bit. */
+    ow_write(0xCC); /* На шине один датчик, поэтому пропускаем выбор по адресу. */
+    ow_write(0x4E); /* Записываем настройки во временную память датчика. После отключения питания они сбросятся. */
+    ow_write(75); ow_write(70); ow_write(0x7F); /* Задаём верхний и нижний пороги температуры и разрешение 12 бит. */
     s = ow_reset();
     if (s != GOOD) return s;
-    ow_write(0xCC); ow_write(0x44); /* Convert T, externally powered sensor. */
+    ow_write(0xCC); ow_write(0x44); /* Запускаем измерение температуры. Датчик получает питание через вывод VDD. */
     uint16_t elapsed;
     for (elapsed = 0; elapsed < 800; ++elapsed) {
         delay_ms(1);
@@ -107,13 +107,13 @@ int main(void) {
     cli();
     MCUSR = 0;
     wdt_disable();
-    CLKPR = _BV(CLKPCE); CLKPR = 0; /* No clock division. Base clock: 8 MHz. */
+    CLKPR = _BV(CLKPCE); CLKPR = 0; /* Отключаем деление частоты. Контроллер работает на 8 МГц. */
     PORTD = 0;
     DDRD = _BV(LED_OK) | _BV(LED_ERROR);
     UCSR0A = 0;
-    UBRR0H = 0; UBRR0L = 51; /* 8 MHz / (16 * 9600) - 1 */
+    UBRR0H = 0; UBRR0L = 51; /* Делитель для 9600 бод: 8 000 000 / (16 × 9600) − 1. */
     UCSR0B = _BV(TXEN0);
-    UCSR0C = _BV(UCSZ01) | _BV(UCSZ00); /* 8 data, no parity, 1 stop. */
+    UCSR0C = _BV(UCSZ01) | _BV(UCSZ00); /* 8 бит данных, без проверки чётности, 1 стоповый бит. */
     delay_ms(100);
     uart_text("5203 controller ready | 8MHz | 9600 8N1\r\n");
     uint32_t sample = 0;
