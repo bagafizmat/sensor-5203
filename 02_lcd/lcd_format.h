@@ -1,7 +1,7 @@
 #ifndef LCD_FORMAT_H
 #define LCD_FORMAT_H
 #include <stdint.h>
-/* Exactly 16 characters plus NUL. Input is validated DS18B20 raw data. */
+/* Строка для дисплея: 16 символов и завершающий ноль. На вход подаётся проверенное значение с DS18B20. */
 static void format_temperature_line(char line[17], int16_t raw) {
     for (uint8_t i = 0; i < 16; ++i) line[i] = ' ';
     line[16] = '\0';
