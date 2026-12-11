@@ -1,7 +1,7 @@
 #ifndef MEASUREMENT_H
 #define MEASUREMENT_H
 #include <stdint.h>
-/* Dallas/Maxim CRC-8: reflected polynomial 0x8C, initial value 0. */
+/* CRC-8 Dallas/Maxim: полином в обратной записи — 0x8C, начальное значение — 0. */
 static uint8_t crc8(const uint8_t *data, uint8_t length) {
     uint8_t crc = 0;
     while (length--) {
